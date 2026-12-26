@@ -41,3 +41,14 @@ nooptions	COMPAT_FREEBSD14
 # drops-modules: linux aout systrace_freebsd32
 nooptions	COMPAT_FREEBSD32
 makeoptions	WITHOUT_MODULES+="linux"
+
+# No NFS. This takes out the client, the server, the lock manager and booting
+# from an NFS root. The appliance keeps its storage on local disks, so nothing
+# uses them, and they are a large body of network-facing code in the kernel.
+# The same code would come back as modules, so those are turned off by name.
+# drops-modules: nfscl nfsd nfslockd nfscommon nfssvc
+nooptions	NFSCL
+nooptions	NFSD
+nooptions	NFSLOCKD
+nooptions	NFS_ROOT
+makeoptions	WITHOUT_MODULES+="nfscl nfsd nfslockd nfscommon nfssvc"
