@@ -82,7 +82,7 @@
       "id": "image",
       "title": "A bootable image is assembled and runs a guest",
       "goal": "Assemble a bootable disk image from the EVERNODE kernel and the minimal userland without root (FreeBSD's makefs and mkimg, built as host tools). It must boot under QEMU on both BIOS and UEFI, load vmm, and run the Linux guest to a login prompt. Write the check.",
-      "check": "tests/todo.sh image",
+      "check": "tests/image.sh",
       "timeoutMin": 240
     },
     {

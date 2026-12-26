@@ -26,6 +26,9 @@ VM_CPUS="${VM_CPUS:-2}"
 VM_PID=""
 VM_SERIAL=""
 VM_DRIVES=() # extra QEMU -drive values, attached after the boot disk
+VM_DISK="if=virtio,format=qcow2" # how the boot disk is attached
+VM_NIC=virtio-net-pci            # the network card's QEMU device
+VM_ARGS=()                       # any other QEMU arguments
 
 skip() { echo "SKIP: $*" >&2; exit 77; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -40,6 +43,36 @@ need() {
 
 # pin <key>: a value from upstream/freebsd.json.
 pin() { jq -er --arg k "$1" '.[$k] // empty' "$REPO/upstream/freebsd.json"; }
+
+# run_logged <log name> <command...>: show the end of the log only on failure.
+run_logged() {
+  local log="$EVN_WORK/logs/$1.log"
+  shift
+  mkdir -p "$(dirname "$log")"
+  note "$* (full log: $log)"
+  "$@" > "$log" 2>&1 || { tail -n 40 "$log" >&2; fail "$* failed"; }
+}
+
+# build_kernel_and_world: bring both up to date and stage them. Each has its own
+# object directory, so they build side by side, each on half the jobs.
+build_kernel_and_world() {
+  "$REPO/build/fetch-upstream.sh"
+  local kernel_job world_ok=yes
+  EVN_JOBS=$(((${EVN_JOBS:-$(nproc)} + 1) / 2))
+  export EVN_JOBS
+  {
+    "$REPO/tests/build-kernel.sh" EVERNODE
+    run_logged stage-kernel-EVERNODE "$REPO/build/build.sh" stage-kernel EVERNODE
+  } &
+  kernel_job=$!
+  {
+    run_logged build-world "$REPO/build/build.sh" world
+    run_logged stage-world "$REPO/build/build.sh" stage-world
+  } &
+  wait $! || world_ok=no
+  wait "$kernel_job" || fail "the EVERNODE kernel did not build"
+  [ "$world_ok" = yes ] || fail "the userland did not build"
+}
 
 have_kvm() { [ -r /dev/kvm ] && [ -w /dev/kvm ]; }
 
@@ -134,15 +167,16 @@ vm_start() {
     -name "$name" -machine q35 "${accel[@]}"
     -m "$VM_MEM" -smp "$VM_CPUS"
     -display none -serial "file:$VM_SERIAL"
-    -drive "file=$disk,if=virtio,format=qcow2"
+    -drive "file=$disk,$VM_DISK"
     -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$VM_PORT-:22"
-    -device "virtio-net-pci,netdev=n0"
+    -device "$VM_NIC,netdev=n0"
   )
   if [ -n "$seed" ]; then
     args+=(-drive "file=$seed,media=cdrom,readonly=on")
   fi
   local d
   for d in "${VM_DRIVES[@]}"; do args+=(-drive "$d"); done
+  args+=("${VM_ARGS[@]}")
   trap vm_stop EXIT
   trap 'exit 143' TERM INT
   qemu-system-x86_64 "${args[@]}" &
@@ -269,4 +303,21 @@ bhyve_guest_boots() {
     vm_ssh "cat /var/tmp/BHYVE_UEFI.fd" < /dev/null > "$fw.part"
     mv "$fw.part" "$fw"
   fi
+}
+
+# guest_firmware: the UEFI firmware bhyve starts guests with. Prints its path.
+# Cached; the first time, the stock FreeBSD VM fetches it with pkg.
+guest_firmware() {
+  local fw="$IMAGES/BHYVE_UEFI.fd"
+  if [ ! -s "$fw" ]; then
+    note "fetching the guest firmware in the stock VM"
+    (
+      stock_vm_up 600 >&2
+      vm_root "env ASSUME_ALWAYS_YES=yes pkg install -y bhyve-firmware" < /dev/null >&2
+      vm_ssh "cat /usr/local/share/uefi-firmware/BHYVE_UEFI.fd" < /dev/null > "$fw.part"
+    )
+    [ -s "$fw.part" ] || fail "no guest firmware from the bhyve-firmware package"
+    mv "$fw.part" "$fw"
+  fi
+  echo "$fw"
 }
