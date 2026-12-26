@@ -1,4 +1,4 @@
-# EvernodeOS
+# EvernodeOS WIP
 
 A cut-down FreeBSD and bhyve host that runs each tenancy as its own small
 Linux guest. The design is in [docs/DESIGN.md](docs/DESIGN.md).
