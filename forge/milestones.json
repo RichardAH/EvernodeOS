@@ -89,7 +89,7 @@
       "id": "reproducible",
       "title": "Two clean builds give the same image",
       "goal": "Build the image twice from clean object directories, in different paths, and get the same SHA-256. Find and remove every source of difference (timestamps, build paths, file ordering, host names). Print the hash in one fixed format at the end of the build. Write the check.",
-      "check": "tests/todo.sh reproducible",
+      "check": "tests/reproducible.sh",
       "timeoutMin": 600
     },
     {
