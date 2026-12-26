@@ -9,6 +9,10 @@
 #   build/build.sh stage-world               install it in $EVN_WORK/stage/world-full,
 #                                            then copy what build/world.keep
 #                                            names to $EVN_WORK/stage/world
+#   build/build.sh image [OUT [OVERLAY...]]  assemble the disk image from both
+#                                            stages (see build/image.sh); OUT
+#                                            defaults to
+#                                            $EVN_WORK/out/evernodeos.img
 # Needs LLVM 21; EVN_LLVM_BIN points at one outside /usr/lib/llvm-21/bin.
 set -euo pipefail
 
@@ -24,7 +28,7 @@ conf="${2:-EVERNODE}"
 # Userland gets its own object directory: its knobs would otherwise change the
 # bootstrap tools the kernel build shares, and each would undo the other's work.
 case "$what" in
-  world | stage-world) export MAKEOBJDIRPREFIX="$EVN_WORK/obj-world" ;;
+  world | stage-world | image) export MAKEOBJDIRPREFIX="$EVN_WORK/obj-world" ;;
 esac
 mkdir -p "$MAKEOBJDIRPREFIX"
 
@@ -82,8 +86,13 @@ case "$what" in
     READELF="$clang_bin/llvm-readelf" \
       "$REPO/build/select-world.sh" "$full" "$EVN_WORK/stage/world"
     ;;
+  image)
+    # makefs and mkimg are among the host tools buildworld makes first.
+    "$REPO/build/image.sh" "$MAKEOBJDIRPREFIX$SRC/amd64.amd64/tmp/legacy/bin" \
+      "${2:-$EVN_WORK/out/evernodeos.img}" "${@:3}"
+    ;;
   *)
-    echo "unknown target: $what (known: kernel, stage-kernel, world, stage-world)" >&2
+    echo "unknown target: $what (known: kernel, stage-kernel, world, stage-world, image)" >&2
     exit 2
     ;;
 esac

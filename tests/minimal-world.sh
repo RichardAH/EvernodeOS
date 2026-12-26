@@ -11,34 +11,8 @@ need tar python3
 guest="$(guest_image)"
 stage="$EVN_WORK/stage/world"
 kstage="$EVN_WORK/stage/EVERNODE"
-logs="$EVN_WORK/logs"
 
-# run_logged <log name> <command...>: show the end of the log only on failure.
-run_logged() {
-  local log="$logs/$1.log"
-  shift
-  note "$* (full log: $log)"
-  "$@" > "$log" 2>&1 || { tail -n 40 "$log" >&2; fail "$* failed"; }
-}
-
-"$REPO/build/fetch-upstream.sh"
-# Both have their own object directory, so they can build side by side, each on
-# half the jobs.
-EVN_JOBS=$(((${EVN_JOBS:-$(nproc)} + 1) / 2))
-export EVN_JOBS
-{
-  "$REPO/tests/build-kernel.sh" EVERNODE
-  run_logged stage-kernel-EVERNODE "$REPO/build/build.sh" stage-kernel EVERNODE
-} &
-kernel_job=$!
-world_ok=yes
-{
-  run_logged build-world "$REPO/build/build.sh" world
-  run_logged stage-world "$REPO/build/build.sh" stage-world
-} &
-wait $! || world_ok=no
-wait "$kernel_job" || fail "the EVERNODE kernel did not build"
-[ "$world_ok" = yes ] || fail "the userland did not build"
+build_kernel_and_world
 
 # --- What is in it
 # Nothing in these groups may come back, whatever world.keep says.

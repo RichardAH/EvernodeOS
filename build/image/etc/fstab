@@ -1,0 +1,2 @@
+# Found by partition label, so it does not matter what kind of disk it is.
+/dev/gpt/evn-root	/	ufs	rw	1	1
