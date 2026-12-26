@@ -2,7 +2,8 @@
 # Cross-build from Linux with FreeBSD's own tools/build/make.py and the host's
 # clang and lld. Output goes to $EVN_WORK/obj and is reused between runs.
 #   build/build.sh kernel [KERNCONF]     KERNCONF defaults to EVERNODE
-# STATUS: first draft, kernel only, not yet run.
+# Needs LLVM 21; EVN_LLVM_BIN points at one outside /usr/lib/llvm-21/bin.
+# STATUS: kernel only.
 set -euo pipefail
 
 : "${EVN_WORK:?EVN_WORK is not set}"
@@ -16,11 +17,22 @@ conf="${2:-EVERNODE}"
 [ -d "$SRC/sys" ] || { echo "no source tree at $SRC; run build/fetch-upstream.sh" >&2; exit 1; }
 mkdir -p "$MAKEOBJDIRPREFIX"
 
-clang_bin="$(dirname "$(readlink -f "$(command -v clang)")")"
+# clang and lld come from one LLVM, version 21: the one FreeBSD 15.2 itself
+# ships. Older ones fail on GENERIC's modules (dtrace needs the "erets"
+# instruction, which LLVM 18 and before do not know). Named here and not taken
+# from PATH, so a host upgrade cannot change the compiler silently.
+clang_bin="${EVN_LLVM_BIN:-/usr/lib/llvm-21/bin}"
+for tool in clang clang++ clang-cpp ld.lld; do
+  [ -x "$clang_bin/$tool" ] || {
+    echo "missing $clang_bin/$tool: install clang-21 and lld-21 (apt.llvm.org)" >&2
+    exit 1
+  }
+done
 jobs="${EVN_JOBS:-$(nproc)}"
 
 common=(
   "--cross-bindir=$clang_bin"
+  --no-clean
   "-j$jobs"
   TARGET=amd64
   TARGET_ARCH=amd64
