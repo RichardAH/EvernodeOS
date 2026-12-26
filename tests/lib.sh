@@ -99,7 +99,6 @@ seed_iso() {
 users:
   - name: $VM_USER
     groups: wheel
-    sudo: ALL=(ALL) NOPASSWD:ALL
     ssh_authorized_keys:
       - $pub
 ssh_authorized_keys:
@@ -153,6 +152,10 @@ vm_ssh() {
     -o LogLevel=ERROR -o ConnectTimeout=5 -o BatchMode=yes \
     "$VM_USER@127.0.0.1" "$@"
 }
+
+# vm_root <command>: run a command as root in the VM. The stock image has no
+# sudo; $VM_USER is in wheel and root has no password there, so su does not ask.
+vm_root() { vm_ssh "su -m root -c $(printf '%q' "$*")"; }
 
 # vm_scp <local> <remote>
 vm_scp() {
