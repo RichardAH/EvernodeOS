@@ -1,0 +1,75 @@
+{
+  "comment": "The ladder. The forge works on the first milestone that has not passed. 'check' runs from the repository root: exit 0 passes, 77 means the host cannot run it, anything else fails.",
+  "milestones": [
+    {
+      "id": "stock-boot",
+      "title": "Stock FreeBSD boots under QEMU",
+      "goal": "The pinned stock FreeBSD release VM image boots under QEMU on this host and answers over SSH, with no manual steps. The harness in tests/lib.sh is a first draft that has never been run: make it work against the real image (image name, cloud-init/nuageinit keys, how the test user gets root, timings). Keep downloads cached under $EVN_WORK/images and verify their checksums.",
+      "check": "tests/stock-boot.sh",
+      "timeoutMin": 40
+    },
+    {
+      "id": "stock-bhyve",
+      "title": "A Linux guest runs under stock bhyve",
+      "goal": "Inside the stock FreeBSD test VM, load vmm and boot a Linux guest under bhyve until it shows a login prompt on its serial console. This proves nested virtualization on this host and gives a known-good baseline before anything is trimmed. Use virtio block and a serial console only. tests/stock-bhyve.sh and tests/guest/ are first drafts.",
+      "check": "tests/stock-bhyve.sh",
+      "timeoutMin": 60
+    },
+    {
+      "id": "pin-upstream",
+      "title": "The FreeBSD source is pinned",
+      "goal": "Fetch the FreeBSD source for the release tag in upstream/freebsd.json into $EVN_WORK/freebsd-src and record the tag's exact commit in upstream/freebsd.json (build/fetch-upstream.sh --pin). Confirm the tag name and branch are right for this release and that the pinned commit matches the stock VM image's release. The source tree must stay unmodified.",
+      "check": "tests/pin-upstream.sh",
+      "timeoutMin": 40
+    },
+    {
+      "id": "build-kernel",
+      "title": "The stock kernel builds from the pinned source on this host",
+      "goal": "Cross-build the unmodified GENERIC amd64 kernel from the pinned source on Linux with FreeBSD's tools/build/make.py and the host's clang and lld. build/build.sh is a first draft. If the host's LLVM is too old or too new for this release, say which version is needed (start the summary with BLOCKED: if a host package must be installed). The build must be re-runnable and reuse $EVN_WORK/obj.",
+      "check": "tests/build-kernel.sh GENERIC",
+      "timeoutMin": 180
+    },
+    {
+      "id": "boot-built-kernel",
+      "title": "The test VM boots the kernel we built",
+      "goal": "Install the GENERIC kernel built in the previous milestone into the stock test VM beside its own kernel, boot it, and show that uname reports our build and that a Linux guest still runs under bhyve on it. Write the check.",
+      "check": "tests/todo.sh boot-built-kernel",
+      "timeoutMin": 90
+    },
+    {
+      "id": "evernode-kernel",
+      "title": "The EVERNODE kernel builds, boots and runs a guest",
+      "goal": "Build kernel/EVERNODE (GENERIC with nothing removed yet), boot it in the test VM and run the bhyve guest check on it. Then propose the first trims as separate, small changes: network protocols and compatibility layers a hypervisor appliance does not use. Keep every driver. Each trim needs the boot-and-guest check to stay green. Write the check.",
+      "check": "tests/todo.sh evernode-kernel",
+      "timeoutMin": 180
+    },
+    {
+      "id": "minimal-world",
+      "title": "A minimal userland builds",
+      "goal": "Build a userland from the pinned source with build/src.conf knobs that leave out compilers, debuggers, mail, games and other general tools, keeping what bhyve, pf, dummynet, jails and boot need. List what is left and why. No shell on the final image is a later milestone; here the aim is a small, explained set. Write the check.",
+      "check": "tests/todo.sh minimal-world",
+      "timeoutMin": 360
+    },
+    {
+      "id": "image",
+      "title": "A bootable image is assembled and runs a guest",
+      "goal": "Assemble a bootable disk image from the EVERNODE kernel and the minimal userland without root (FreeBSD's makefs and mkimg, built as host tools). It must boot under QEMU on both BIOS and UEFI, load vmm, and run the Linux guest to a login prompt. Write the check.",
+      "check": "tests/todo.sh image",
+      "timeoutMin": 240
+    },
+    {
+      "id": "reproducible",
+      "title": "Two clean builds give the same image",
+      "goal": "Build the image twice from clean object directories, in different paths, and get the same SHA-256. Find and remove every source of difference (timestamps, build paths, file ordering, host names). Print the hash in one fixed format at the end of the build. Write the check.",
+      "check": "tests/todo.sh reproducible",
+      "timeoutMin": 600
+    },
+    {
+      "id": "regression",
+      "title": "Regression suite: guest boots, traffic flows, firewall holds",
+      "goal": "One command that boots the image, starts two guests on routed point-to-point links, and proves: each guest reaches the outside, the guests cannot reach each other on any local path, they can reach each other through their public addresses, and a per-guest pf rule and a dummynet limit both take effect. This becomes the gate every later change must pass. Write the check.",
+      "check": "tests/todo.sh regression",
+      "timeoutMin": 240
+    }
+  ]
+}

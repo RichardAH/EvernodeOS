@@ -1,0 +1,9 @@
+# Images, source trees, object files and logs belong in $EVN_WORK, not here.
+/work/
+*.qcow2
+*.raw
+*.img
+*.iso
+*.part
+node_modules/
+.DS_Store

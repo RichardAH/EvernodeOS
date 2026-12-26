@@ -1,0 +1,14 @@
+#
+# EVERNODE -- kernel configuration for EvernodeOS hosts.
+#
+# Policy (docs/DESIGN.md): keep the stock GENERIC driver set, because hosts do
+# not choose their hardware. Trim network protocols, filesystems and
+# compatibility layers that a hypervisor appliance never uses.
+#
+# Nothing is removed yet. Each removal lands as its own change, together with
+# a check showing that the image still boots, a guest still runs and traffic
+# still flows.
+#
+
+include		GENERIC
+ident		EVERNODE

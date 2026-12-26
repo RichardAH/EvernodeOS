@@ -1,0 +1,9 @@
+{
+  "release": "15.2-RELEASE",
+  "branch": "releng/15.2",
+  "tag": "release/15.2.0",
+  "repo": "https://github.com/freebsd/freebsd-src.git",
+  "official": "https://git.freebsd.org/src.git",
+  "commit": null,
+  "vm_image_index": "https://download.freebsd.org/releases/VM-IMAGES/15.2-RELEASE/amd64/Latest/"
+}
