@@ -9,6 +9,10 @@
 # a check showing that the image still boots, a guest still runs and traffic
 # still flows.
 #
+# A removal that also stops modules being built names them in a comment, or
+# tests/boot-kernel.sh reports them as lost drivers:
+#   "# drops-modules: name ..."  (without .ko, at the start of a line)
+#
 
 include		GENERIC
 ident		EVERNODE
