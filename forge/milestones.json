@@ -33,7 +33,7 @@
       "id": "boot-built-kernel",
       "title": "The test VM boots the kernel we built",
       "goal": "Install the GENERIC kernel built in the previous milestone into the stock test VM beside its own kernel, boot it, and show that uname reports our build and that a Linux guest still runs under bhyve on it. Write the check.",
-      "check": "tests/todo.sh boot-built-kernel",
+      "check": "tests/boot-kernel.sh GENERIC",
       "timeoutMin": 90
     },
     {

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Cross-build from Linux with FreeBSD's own tools/build/make.py and the host's
 # clang and lld. Output goes to $EVN_WORK/obj and is reused between runs.
-#   build/build.sh kernel [KERNCONF]     KERNCONF defaults to EVERNODE
+#   build/build.sh kernel [KERNCONF]         KERNCONF defaults to EVERNODE
+#   build/build.sh stage-kernel [KERNCONF]   lay a built kernel and its modules
+#                                            out in $EVN_WORK/stage/KERNCONF
 # Needs LLVM 21; EVN_LLVM_BIN points at one outside /usr/lib/llvm-21/bin.
 # STATUS: kernel only.
 set -euo pipefail
@@ -50,8 +52,17 @@ case "$what" in
     python3 tools/build/make.py "${common[@]}" kernel-toolchain
     python3 tools/build/make.py "${common[@]}" "${kern[@]}" buildkernel
     ;;
+  stage-kernel)
+    # FreeBSD's own installkernel, into an empty directory and without root.
+    # The kernel is named evn-KERNCONF so it can sit beside a stock /boot/kernel.
+    stage="$EVN_WORK/stage/$conf"
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    python3 tools/build/make.py "${common[@]}" "${kern[@]}" \
+      "DESTDIR=$stage" "INSTKERNNAME=evn-$conf" installkernel
+    ;;
   *)
-    echo "unknown target: $what (known: kernel)" >&2
+    echo "unknown target: $what (known: kernel, stage-kernel)" >&2
     exit 2
     ;;
 esac

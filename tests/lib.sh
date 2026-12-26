@@ -195,3 +195,75 @@ stock_vm_up() {
   vm_start stock "$disk" "$seed"
   vm_wait_ssh "${1:-600}"
 }
+
+# vm_boottime: when the VM's kernel started, in seconds since the epoch.
+vm_boottime() {
+  vm_ssh sysctl -n kern.boottime < /dev/null | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p'
+}
+
+# vm_reboot [seconds]: restart the running VM and wait until SSH answers from
+# the new boot, not from the old one on its way down.
+vm_reboot() {
+  local limit="${1:-300}" t=0 before now
+  before="$(vm_boottime)" || true
+  [[ "$before" =~ ^[0-9]+$ ]] || fail "the VM did not report its boot time"
+  vm_root "shutdown -r now" < /dev/null > /dev/null 2>&1 || true
+  while :; do
+    now="$(vm_boottime 2>/dev/null)" || now=""
+    # A few seconds of slack: a clock correction also moves the boot time.
+    if [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt $((before + 5)) ]; then return 0; fi
+    kill -0 "$VM_PID" 2>/dev/null || fail "the VM exited during the reboot (serial log: $VM_SERIAL)"
+    t=$((t + 3))
+    if [ "$t" -ge "$limit" ]; then
+      tail -n 40 "$VM_SERIAL" >&2 || true
+      fail "the VM did not come back ${limit}s after a reboot (serial log: $VM_SERIAL)"
+    fi
+    sleep 3
+  done
+}
+
+# need_bhyve: skip unless bhyve can run guests inside the test VM.
+need_bhyve() {
+  have_kvm || skip "no access to /dev/kvm: bhyve needs hardware virtualization inside the test VM"
+  nested_on || skip "nested virtualization is off (see /sys/module/kvm_*/parameters/nested)"
+  need qemu-img curl
+}
+
+# guest_image: download the Linux guest image. Prints its path. Cached.
+guest_image() {
+  # shellcheck source=tests/guest/guest.env
+  . "$REPO/tests/guest/guest.env"
+  local guest="$IMAGES/linux-guest.raw"
+  if [ ! -s "$guest" ]; then
+    note "downloading the Linux guest image"
+    curl -fL --retry 3 -o "$guest.dl" "$GUEST_IMAGE_URL"
+    qemu-img convert -O raw "$guest.dl" "$guest.part"
+    mv "$guest.part" "$guest"
+    rm -f "$guest.dl"
+  fi
+  echo "$guest"
+}
+
+# bhyve_guest_boots <console.log>: boot the Linux guest under bhyve in the
+# running VM; fail unless its serial console reaches a login prompt.
+bhyve_guest_boots() {
+  local console="$1" guest fw="$IMAGES/BHYVE_UEFI.fd"
+  guest="$(guest_image)"
+  note "copying the guest image into the VM"
+  vm_scp "$guest" /var/tmp/guest.raw
+  vm_scp "$REPO/tests/guest/run-under-bhyve.sh" /var/tmp/run-under-bhyve.sh
+  # The guest firmware is cached after the first run.
+  if [ -s "$fw" ]; then vm_scp "$fw" /var/tmp/BHYVE_UEFI.fd; fi
+
+  note "booting the guest under bhyve"
+  vm_root "sh /var/tmp/run-under-bhyve.sh /var/tmp/guest.raw" < /dev/null > "$console" 2>&1 || true
+  tail -n 25 "$console"
+  echo
+
+  grep -q 'login:' "$console" ||
+    fail "the Linux guest did not reach a login prompt under bhyve (console: $console)"
+  if [ ! -s "$fw" ]; then
+    vm_ssh "cat /var/tmp/BHYVE_UEFI.fd" < /dev/null > "$fw.part"
+    mv "$fw.part" "$fw"
+  fi
+}
