@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Milestone boot-built-kernel: a kernel we built, installed beside the stock
 # one in the test VM, boots, identifies itself as our build, and runs a Linux
-# guest under bhyve with our vmm module.
-#   tests/boot-kernel.sh [KERNCONF]     KERNCONF defaults to GENERIC
+# guest under bhyve with our vmm module. The kernel must also still have every
+# device in GENERIC and every module of the stock kernel, except modules that
+# kernel/KERNCONF names in a "# drops-modules: name ..." comment.
+#   tests/boot-kernel.sh [KERNCONF [REMOVED...]]   KERNCONF defaults to GENERIC
+# REMOVED names what a trim took out, and the check fails if it is still there:
+# a kernel option (SCTP_SUPPORT) or a module file (sctp.ko).
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 need_bhyve
 need tar sha256sum
 
 conf="${1:-GENERIC}"
+removed=("${@:2}")
+generic="$EVN_WORK/freebsd-src/sys/amd64/conf/GENERIC"
 name="evn-$conf"
 log="$EVN_WORK/logs/stage-kernel-$conf.log"
 
@@ -58,6 +64,43 @@ echo "booted from: $bootfile"
 [ "$bootfile" = "/boot/$name/kernel" ] || fail "the VM booted $bootfile, not /boot/$name/kernel"
 sum="$(vm_ssh sha256 -q "$bootfile" < /dev/null)"
 [ "$sum" = "$want_sum" ] || fail "$bootfile in the VM is not the file we built"
+
+# Hosts do not choose their hardware, so a trim must not cost a driver, neither
+# one compiled in nor one that is a module.
+note "comparing it with GENERIC and the stock modules"
+config="$(vm_ssh sysctl -n kern.conftxt < /dev/null | awk '{sub(/=.*/, "", $2); print $1, $2}')"
+stock_modules="$(vm_ssh "cd /boot/kernel && ls" < /dev/null | grep '\.ko$')"
+our_modules="$(vm_ssh "cd /boot/$name && ls" < /dev/null | grep '\.ko$')"
+devices="$(awk '$1 == "device" {print $2}' "$generic")"
+if [ -z "$devices" ] || [ -z "$stock_modules" ]; then
+  fail "no devices in $generic or no modules in the VM's /boot/kernel to compare with"
+fi
+lost=""
+for d in $devices; do
+  grep -qxF "device $d" <<< "$config" || lost+=" $d"
+done
+dropped=""
+[ "$conf" = GENERIC ] ||
+  dropped="$(sed -n 's/^# drops-modules://p' "$REPO/kernel/$conf" | xargs -n 1 | sed 's/$/.ko/')"
+for m in $stock_modules; do
+  grep -qxF "$m" <<< "$our_modules" || grep -qxF "$m" <<< "$dropped" || lost+=" $m"
+done
+[ -z "$lost" ] || fail "the $conf kernel lost devices or modules GENERIC has:$lost"
+echo "drivers: all $(wc -l <<< "$devices") GENERIC devices, $(wc -l <<< "$our_modules") modules (stock: $(wc -l <<< "$stock_modules"))"
+
+# Each name must exist in the stock kernel, so a typo cannot pass as removed.
+for r in "${removed[@]}"; do
+  case "$r" in
+    *.ko) had="$stock_modules" has="$our_modules" want="$r" ;;
+    *)
+      had="$(awk '$1 == "options" {sub(/=.*/, "", $2); print "options", $2}' "$generic")"
+      has="$config" want="options $r"
+      ;;
+  esac
+  grep -qxF "$want" <<< "$had" || fail "$r is not in the stock kernel, so it cannot be a removal"
+  ! grep -qxF "$want" <<< "$has" || fail "$r is still in the $conf kernel"
+  echo "removed: $r"
+done
 
 # bhyve is only a fair test of our kernel if the vmm module is ours too.
 vm_root "kldload -n vmm" < /dev/null

@@ -40,7 +40,35 @@
       "id": "evernode-kernel",
       "title": "The EVERNODE kernel builds, boots and runs a guest",
       "goal": "Build kernel/EVERNODE (GENERIC with nothing removed yet), boot it in the test VM and run the bhyve guest check on it. Then propose the first trims as separate, small changes: network protocols and compatibility layers a hypervisor appliance does not use. Keep every driver. Each trim needs the boot-and-guest check to stay green. Write the check.",
-      "check": "tests/todo.sh evernode-kernel",
+      "check": "tests/boot-kernel.sh EVERNODE",
+      "timeoutMin": 180
+    },
+    {
+      "id": "trim-sctp",
+      "title": "Trim: no SCTP",
+      "goal": "Remove the SCTP protocol: nooptions SCTP_SUPPORT, which also stops sctp.ko being built (name it in a '# drops-modules:' comment). Nothing on the host speaks SCTP. Change only kernel/EVERNODE, with a comment saying why it goes. The check boots the kernel and runs a guest on it, and fails if any other module or any driver is lost.",
+      "check": "tests/boot-kernel.sh EVERNODE SCTP_SUPPORT sctp.ko",
+      "timeoutMin": 180
+    },
+    {
+      "id": "trim-old-abis",
+      "title": "Trim: no compatibility with older FreeBSD releases",
+      "goal": "Remove COMPAT_FREEBSD4 to COMPAT_FREEBSD14. They run programs built for older FreeBSD releases; every program on the box is built from the pinned source. They go together because each one depends on the next. Change only kernel/EVERNODE, with a comment saying why it goes. The check boots the kernel and runs a guest on it, and fails if any other module or any driver is lost.",
+      "check": "tests/boot-kernel.sh EVERNODE COMPAT_FREEBSD4 COMPAT_FREEBSD5 COMPAT_FREEBSD6 COMPAT_FREEBSD7 COMPAT_FREEBSD9 COMPAT_FREEBSD10 COMPAT_FREEBSD11 COMPAT_FREEBSD12 COMPAT_FREEBSD13 COMPAT_FREEBSD14",
+      "timeoutMin": 180
+    },
+    {
+      "id": "trim-32bit",
+      "title": "Trim: no 32-bit programs on the host",
+      "goal": "Remove COMPAT_FREEBSD32, which runs i386 programs on the host. Guests are not affected. linux.ko (32-bit Linux programs on the host) cannot be built without it, so add makeoptions WITHOUT_MODULES+=\"linux\"; aout.ko and systrace_freebsd32.ko go with the option. Name all three in a '# drops-modules:' comment. Change only kernel/EVERNODE, with a comment saying why it goes. The check boots the kernel and runs a guest on it, and fails if any other module or any driver is lost.",
+      "check": "tests/boot-kernel.sh EVERNODE COMPAT_FREEBSD32 linux.ko aout.ko systrace_freebsd32.ko",
+      "timeoutMin": 180
+    },
+    {
+      "id": "trim-nfs",
+      "title": "Trim: no NFS",
+      "goal": "Remove the NFS client, server, lock manager and NFS root: nooptions NFSCL, NFSD, NFSLOCKD and NFS_ROOT, and makeoptions WITHOUT_MODULES+=\"nfscl nfsd nfslockd nfscommon nfssvc\" so they do not come back as modules (name them in a '# drops-modules:' comment). The appliance keeps its storage on local disks. Change only kernel/EVERNODE, with a comment saying why it goes. The check boots the kernel and runs a guest on it, and fails if any other module or any driver is lost.",
+      "check": "tests/boot-kernel.sh EVERNODE NFSCL NFSD NFSLOCKD NFS_ROOT nfscl.ko nfsd.ko nfslockd.ko nfscommon.ko nfssvc.ko",
       "timeoutMin": 180
     },
     {
