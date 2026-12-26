@@ -30,3 +30,14 @@ nooptions	COMPAT_FREEBSD11
 nooptions	COMPAT_FREEBSD12
 nooptions	COMPAT_FREEBSD13
 nooptions	COMPAT_FREEBSD14
+
+# No 32-bit programs on the host. This option lets an amd64 kernel run i386
+# programs. Everything on the box is built for amd64, so nothing uses it, and
+# it is a second system call interface open to attack. Guests are not affected:
+# their 32-bit code runs in the CPU, not through the host's system calls.
+# aout.ko (old a.out programs) and systrace_freebsd32.ko (tracing i386 system
+# calls) are only built with the option. linux.ko (32-bit Linux programs) does
+# not build without it, so it has to be turned off by name.
+# drops-modules: linux aout systrace_freebsd32
+nooptions	COMPAT_FREEBSD32
+makeoptions	WITHOUT_MODULES+="linux"
