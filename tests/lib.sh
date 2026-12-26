@@ -28,6 +28,7 @@ VM_SERIAL=""
 VM_DRIVES=() # extra QEMU -drive values, attached after the boot disk
 VM_DISK="if=virtio,format=qcow2" # how the boot disk is attached
 VM_NIC=virtio-net-pci            # the network card's QEMU device
+VM_FORWARDS=""                   # more port forwards: ",hostfwd=..." for each
 VM_ARGS=()                       # any other QEMU arguments
 
 skip() { echo "SKIP: $*" >&2; exit 77; }
@@ -168,7 +169,7 @@ vm_start() {
     -m "$VM_MEM" -smp "$VM_CPUS"
     -display none -serial "file:$VM_SERIAL"
     -drive "file=$disk,$VM_DISK"
-    -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$VM_PORT-:22"
+    -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$VM_PORT-:22$VM_FORWARDS"
     -device "$VM_NIC,netdev=n0"
   )
   if [ -n "$seed" ]; then

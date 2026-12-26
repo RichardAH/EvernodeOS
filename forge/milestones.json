@@ -96,7 +96,7 @@
       "id": "regression",
       "title": "Regression suite: guest boots, traffic flows, firewall holds",
       "goal": "One command that boots the image, starts two guests on routed point-to-point links, and proves: each guest reaches the outside, the guests cannot reach each other on any local path, they can reach each other through their public addresses, and a per-guest pf rule and a dummynet limit both take effect. This becomes the gate every later change must pass. Write the check.",
-      "check": "tests/todo.sh regression",
+      "check": "tests/regression.sh",
       "timeoutMin": 240
     }
   ]
