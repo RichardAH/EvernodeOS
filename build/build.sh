@@ -4,8 +4,12 @@
 #   build/build.sh kernel [KERNCONF]         KERNCONF defaults to EVERNODE
 #   build/build.sh stage-kernel [KERNCONF]   lay a built kernel and its modules
 #                                            out in $EVN_WORK/stage/KERNCONF
+#   build/build.sh world                     userland, less what build/src.conf
+#                                            leaves out
+#   build/build.sh stage-world               install it in $EVN_WORK/stage/world-full,
+#                                            then copy what build/world.keep
+#                                            names to $EVN_WORK/stage/world
 # Needs LLVM 21; EVN_LLVM_BIN points at one outside /usr/lib/llvm-21/bin.
-# STATUS: kernel only.
 set -euo pipefail
 
 : "${EVN_WORK:?EVN_WORK is not set}"
@@ -17,6 +21,11 @@ what="${1:-kernel}"
 conf="${2:-EVERNODE}"
 
 [ -d "$SRC/sys" ] || { echo "no source tree at $SRC; run build/fetch-upstream.sh" >&2; exit 1; }
+# Userland gets its own object directory: its knobs would otherwise change the
+# bootstrap tools the kernel build shares, and each would undo the other's work.
+case "$what" in
+  world | stage-world) export MAKEOBJDIRPREFIX="$EVN_WORK/obj-world" ;;
+esac
 mkdir -p "$MAKEOBJDIRPREFIX"
 
 # clang and lld come from one LLVM, version 21: the one FreeBSD 15.2 itself
@@ -61,8 +70,20 @@ case "$what" in
     python3 tools/build/make.py "${common[@]}" "${kern[@]}" \
       "DESTDIR=$stage" "INSTKERNNAME=evn-$conf" installkernel
     ;;
+  world)
+    python3 tools/build/make.py "${common[@]}" EVN_WORLD=yes buildworld
+    ;;
+  stage-world)
+    full="$EVN_WORK/stage/world-full"
+    rm -rf "$full"
+    mkdir -p "$full"
+    python3 tools/build/make.py "${common[@]}" EVN_WORLD=yes \
+      "DESTDIR=$full" installworld distribution
+    READELF="$clang_bin/llvm-readelf" \
+      "$REPO/build/select-world.sh" "$full" "$EVN_WORK/stage/world"
+    ;;
   *)
-    echo "unknown target: $what (known: kernel, stage-kernel)" >&2
+    echo "unknown target: $what (known: kernel, stage-kernel, world, stage-world)" >&2
     exit 2
     ;;
 esac

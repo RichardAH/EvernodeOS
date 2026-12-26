@@ -11,7 +11,7 @@ Linux guest. The design is in [docs/DESIGN.md](docs/DESIGN.md).
 | `forge/milestones.json` | The ladder of milestones, each with a check |
 | `upstream/freebsd.json` | The pinned FreeBSD release and commit |
 | `kernel/EVERNODE` | Kernel configuration |
-| `build/` | Fetch and build scripts, userland build knobs |
+| `build/` | Fetch and build scripts, userland build knobs, and the list of what goes on the box (`world.keep`) |
 | `tests/` | The checks, and the QEMU harness they share |
 | `tools/forge.js` | The bench: agent loop, review gate and dashboard |
 | `CLAUDE.md` | Rules for agents working here |

@@ -75,7 +75,7 @@
       "id": "minimal-world",
       "title": "A minimal userland builds",
       "goal": "Build a userland from the pinned source with build/src.conf knobs that leave out compilers, debuggers, mail, games and other general tools, keeping what bhyve, pf, dummynet, jails and boot need. List what is left and why. No shell on the final image is a later milestone; here the aim is a small, explained set. Write the check.",
-      "check": "tests/todo.sh minimal-world",
+      "check": "tests/minimal-world.sh",
       "timeoutMin": 360
     },
     {

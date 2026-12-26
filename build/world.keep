@@ -1,0 +1,184 @@
+# What goes on the box out of the userland that build/src.conf builds, and why.
+#
+# One entry a line: a path, then the reason for it.
+#   path      a file or symlink
+#   path/     an empty directory
+#   path/**   a directory and everything in it
+# build/select-world.sh copies these, adds the shared libraries the programs
+# link against, and leaves out everything else. An entry that is not in the
+# build is an error, and so is a symlink whose target is not kept.
+#
+# Not here because only the image build needs them: the boot sectors and EFI
+# loader that go in partitions of their own (pmbr, gptboot, loader.efi, cdboot,
+# isoboot). It takes them from the full tree, $EVN_WORK/stage/world-full.
+
+# --- Guests
+usr/sbin/bhyve                  runs one guest per process
+usr/sbin/bhyvectl               destroys a guest's VM after bhyve exits
+usr/sbin/iasl                   bhyve compiles ACPI tables with it, through /bin/sh, at guest start
+
+# --- Packet filter, rate limits, guest links
+sbin/pfctl                      loads the per-tenant pf rules
+etc/pf.os                       fingerprints pfctl loads together with any rule set
+etc/services                    port names in pf rules
+etc/protocols                   protocol names in pf rules
+sbin/dnctl                      sets up the dummynet pipes that pf rules point at
+sbin/ifconfig                   host interfaces and each guest's tap link
+sbin/route                      default route and the route to each guest
+usr/sbin/arp                    dhclient-script clears stale entries with it
+
+# --- Jails
+usr/sbin/jail                   creates and removes jails
+usr/sbin/jexec                  runs a command in a jail
+usr/sbin/jls                    lists jails; rc.subr also calls it for services
+sbin/mount_nullfs               shows a jail a directory of the host
+
+# --- Boot: loader and init
+boot/loader                     BIOS loader, read from the root filesystem
+boot/lua/**                     the loader's scripts; both loaders need them
+boot/defaults/loader.conf       the loader's default settings
+boot/device.hints               the loader reads it; legacy device addresses
+boot/fonts/**                   console fonts the loader picks by screen size
+libexec/ld-elf.so.1             runs every dynamically linked program
+sbin/init                       process 1
+bin/sh                          runs /etc/rc; goes with the later no-shell milestone
+
+# --- Boot: programs /etc/rc and its scripts call
+sbin/rcorder                    puts the rc scripts in order
+bin/kenv                        reads loader settings
+sbin/sysctl                     reads and sets kernel settings
+sbin/fsck                       checks filesystems before they are mounted
+sbin/fsck_ffs                   the UFS part of fsck
+sbin/fsck_ufs                   the same program under the name fstab uses
+sbin/mount                      mounts root read-write, then the rest
+sbin/umount                     clears stale mounts at boot
+sbin/swapon                     turns swap on, if there is any
+sbin/kldload                    loads vmm, pf and dummynet
+sbin/kldstat                    tells the rc scripts what is loaded
+sbin/devd                       reacts to devices and links coming up
+sbin/devmatch                   finds the driver module for each device
+usr/sbin/devctl                 devmatch holds off device probing with it
+usr/sbin/service                devd starts rc scripts through it
+sbin/devfs                      applies device permissions, also for jails
+sbin/dhclient                   gets the host's address
+sbin/dhclient-script            applies what dhclient got
+sbin/resolvconf                 dhclient-script writes resolv.conf with it
+libexec/resolvconf/libc         the part of resolvconf that writes the file
+sbin/rtsol                      gets the host's IPv6 address
+sbin/reboot                     fsck asks for it after repairing root
+sbin/poweroff                   the same program, under the name that powers off
+bin/hostname                    sets the host name
+bin/uuidgen                     host ID, when the firmware has none
+sbin/md5                        host ID number from the UUID
+usr/bin/limits                  rc.subr starts every daemon through it
+
+# --- Boot: small tools inside those scripts
+bin/cat                         dhclient-script, jail, resolvconf
+bin/chflags                     random: marks the saved entropy
+bin/chmod                       random, devfs, dhclient-script
+bin/cp                          rc.d/var makes empty log files with it
+usr/sbin/chown                  devfs, dhclient-script
+bin/date                        rc prints the time when boot ends
+bin/dd                          random: saves and loads entropy
+bin/expr                        network.subr, defaultroute, devfs rules
+bin/ln                          devfs links
+bin/mkdir                       resolvconf state
+bin/ps                          rc.subr finds running daemons
+bin/pwait                       rc.subr waits for daemons to stop
+bin/rm                          random, jail, cleanvar
+bin/rmdir                       rc.d/var tests whether /var is writable
+bin/sleep                       waits for links and addresses
+bin/stty                        rc, first line
+bin/sync                        mountcritlocal, at shutdown
+usr/bin/cmp                     dhclient-script: has resolv.conf changed
+usr/bin/dirname                 random
+usr/bin/egrep                   rc.subr: is a module loaded
+usr/bin/env                     service starts scripts with a clean environment
+usr/bin/find                    cleanvar empties /var/run
+usr/bin/fsync                   random: entropy reaches the disk
+usr/bin/grep                    pf, netif, routing
+usr/bin/install                 dhclient: makes its run directory
+usr/bin/jot                     routing: one pass per routing table
+usr/bin/mktemp                  jail
+usr/bin/readlink                resolvconf
+usr/bin/sed                     devmatch, routing, dhclient-script
+usr/bin/sort                    devmatch
+usr/bin/tail                    jail, at shutdown
+usr/bin/touch                   random, at shutdown
+usr/bin/tr                      network.subr, jail
+usr/bin/xargs                   routing, dhclient-script
+
+# --- Boot: the rc scripts. Placeholders give the others their order.
+# rcorder ignores a requirement nobody provides, so leaving one out can move
+# others: tests/rc-order.py checks that what is kept still runs in stock order.
+etc/rc                          runs the scripts at boot
+etc/rc.shutdown                 runs them at shutdown
+etc/rc.subr                     their shared functions
+etc/network.subr                their shared network functions
+etc/defaults/rc.conf            their default settings
+etc/pccard_ether                devd configures a network card that appears late
+etc/rc.d/DAEMON                 placeholder
+etc/rc.d/FILESYSTEMS            placeholder
+etc/rc.d/LOGIN                  placeholder
+etc/rc.d/NETWORKING             placeholder
+etc/rc.d/SERVERS                placeholder
+etc/rc.d/cleanvar               empties /var/run
+etc/rc.d/defaultroute           waits for the default route
+etc/rc.d/devd                   starts devd
+etc/rc.d/devfs                  device permissions
+etc/rc.d/devmatch               loads drivers for the hardware found
+etc/rc.d/dhclient               starts dhclient on an interface
+etc/rc.d/dnctl                  loads the boot-time dummynet pipes
+etc/rc.d/fsck                   checks filesystems
+etc/rc.d/hostid                 host ID; interface addresses derive from it
+etc/rc.d/hostid_save            keeps the host ID across boots
+etc/rc.d/hostname               host name
+etc/rc.d/jail                   starts the jails in jail.conf
+etc/rc.d/kld                    loads the modules in kld_list
+etc/rc.d/kldxref                indexes extra modules; also orders kld and devmatch
+etc/rc.d/local                  runs rc.local
+etc/rc.d/mountcritlocal         mounts local filesystems
+etc/rc.d/mountcritremote        idle; keeps devfs and the daemons after pf
+etc/rc.d/netif                  configures interfaces
+etc/rc.d/netoptions             TCP/IP settings
+etc/rc.d/netwait                off by default; keeps the daemons and jails after pf
+etc/rc.d/pf                     loads the boot-time pf rules
+etc/rc.d/random                 entropy, saved and restored
+etc/rc.d/resolv                 resolv.conf from loader settings
+etc/rc.d/root                   root read-write
+etc/rc.d/routing                static routes and forwarding
+etc/rc.d/securelevel            raises the secure level at the end of boot
+etc/rc.d/swap                   swap
+etc/rc.d/sysctl                 applies sysctl.conf
+etc/rc.d/sysctl_lastload        applies it again once modules are loaded
+etc/rc.d/var                    checks /var is writable; keeps cleanvar after the mounts
+
+# --- Configuration the programs above read
+etc/devd.conf                   devd
+etc/devd/devmatch.conf          devd: new device, load its driver
+etc/devd/dhclient.conf          devd: link up, start dhclient
+etc/devfs.conf                  rc.d/devfs
+etc/defaults/devfs.rules        device rules for jails
+etc/dhclient.conf               dhclient
+etc/sysctl.conf                 rc.d/sysctl
+etc/hosts                       localhost
+etc/nsswitch.conf               where libc looks up names
+etc/group                       groups
+etc/passwd                      users; dhclient drops to _dhcp
+etc/master.passwd               source of the two databases below
+etc/pwd.db                      user lookups
+etc/spwd.db                     user lookups by root
+etc/login.conf                  resource limits; limits and jail read it
+etc/login.conf.db               the same, compiled
+COPYRIGHT                       the licence asks for it with binaries
+
+# --- Empty directories
+dev/                            devfs is mounted here
+mnt/                            mount point
+root/                           root's home
+tmp/                            temporary files
+var/db/                         entropy, dhclient leases
+var/empty/                      dhclient is confined to it
+var/log/                        jail console logs
+var/run/                        pid files
+var/tmp/                        temporary files that outlive a reboot
