@@ -25,6 +25,7 @@ VM_MEM="${VM_MEM:-4096}"
 VM_CPUS="${VM_CPUS:-2}"
 VM_PID=""
 VM_SERIAL=""
+VM_DRIVES=() # extra QEMU -drive values, attached after the boot disk
 
 skip() { echo "SKIP: $*" >&2; exit 77; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -140,6 +141,8 @@ vm_start() {
   if [ -n "$seed" ]; then
     args+=(-drive "file=$seed,media=cdrom,readonly=on")
   fi
+  local d
+  for d in "${VM_DRIVES[@]}"; do args+=(-drive "$d"); done
   trap vm_stop EXIT
   trap 'exit 143' TERM INT
   qemu-system-x86_64 "${args[@]}" &
