@@ -5,9 +5,8 @@
 # not choose their hardware. Trim network protocols, filesystems and
 # compatibility layers that a hypervisor appliance never uses.
 #
-# Nothing is removed yet. Each removal lands as its own change, together with
-# a check showing that the image still boots, a guest still runs and traffic
-# still flows.
+# Each removal lands as its own change, together with a check showing that the
+# image still boots, a guest still runs and traffic still flows.
 #
 # A removal that also stops modules being built names them in a comment, or
 # tests/boot-kernel.sh reports them as lost drivers:
@@ -16,3 +15,18 @@
 
 include		GENERIC
 ident		EVERNODE
+
+# No compatibility with older FreeBSD releases. These options keep old system
+# calls and ioctls for programs built for FreeBSD 4 to 14. Every program on the
+# box is built from the pinned source, so nothing uses them. They go together
+# because each one depends on the next.
+nooptions	COMPAT_FREEBSD4
+nooptions	COMPAT_FREEBSD5
+nooptions	COMPAT_FREEBSD6
+nooptions	COMPAT_FREEBSD7
+nooptions	COMPAT_FREEBSD9
+nooptions	COMPAT_FREEBSD10
+nooptions	COMPAT_FREEBSD11
+nooptions	COMPAT_FREEBSD12
+nooptions	COMPAT_FREEBSD13
+nooptions	COMPAT_FREEBSD14
