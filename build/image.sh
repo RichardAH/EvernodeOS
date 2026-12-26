@@ -5,9 +5,13 @@
 # TOOLS is the directory with makefs and mkimg. Each OVERLAY is a directory of
 # extra files for the root filesystem, after the image's own in build/image.
 # GPT layout: BIOS boot code, EFI system partition, root (UFS, label evn-root).
+# The same input gives the same image, bit for bit: every time in it, and the
+# IDs makefs and mkimg derive from the time, come from SOURCE_DATE_EPOCH. The
+# last line printed is the image's hash: "SHA256 (<file name>) = <64 hex digits>".
 set -euo pipefail
 
 : "${EVN_WORK:?EVN_WORK is not set}"
+: "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is not set; run this through build/build.sh image}"
 tools="${1:?TOOLS directory}"
 out="${2:?OUT file}"
 overlays=("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/image" "${@:3}")
@@ -61,17 +65,18 @@ dups="$(awk '{print $1}' "$tmp/manifest" | uniq -d)"
 grep -q '^\./boot/kernel/kernel ' "$tmp/manifest" || die "no kernel in $kernel/METALOG"
 
 # --- The filesystems and the disk
-"$tools/makefs" -t ffs -B little -Z -s "$root_size" -N "$world/etc" \
+"$tools/makefs" -T "$SOURCE_DATE_EPOCH" -t ffs -B little -Z -s "$root_size" -N "$world/etc" \
   -o version=2,softupdates=1,label=evn-root "$tmp/root" "$tmp/manifest"
 mkdir -p "$tmp/esp.d/EFI/BOOT"
 cp "$boot/loader.efi" "$tmp/esp.d/EFI/BOOT/BOOTX64.EFI"
-"$tools/makefs" -t msdos -s "$esp_size" \
+"$tools/makefs" -T "$SOURCE_DATE_EPOCH" -t msdos -s "$esp_size" \
   -o fat_type=32,sectors_per_cluster=1,volume_label=EFISYS "$tmp/esp" "$tmp/esp.d"
 # On 1 MiB boundaries, so writes line up with the blocks of 4K disks and SSDs.
-"$tools/mkimg" -s gpt -f raw -b "$boot/pmbr" \
+"$tools/mkimg" -t "$SOURCE_DATE_EPOCH" -s gpt -f raw -b "$boot/pmbr" \
   -p "freebsd-boot/evn-boot:=$boot/gptboot" \
   -p "efi/evn-esp:=$tmp/esp%1m" \
   -p "freebsd-ufs/evn-root:=$tmp/root%1m" \
   -o "$tmp/disk"
 mv "$tmp/disk" "$out"
 echo "image: $out"
+echo "SHA256 ($(basename "$out")) = $(sha256sum < "$out" | cut -d ' ' -f 1)"

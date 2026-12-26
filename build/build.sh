@@ -32,6 +32,15 @@ case "$what" in
 esac
 mkdir -p "$MAKEOBJDIRPREFIX"
 
+# The result must not depend on who builds, where or when. Paths are handled by
+# FreeBSD's REPRODUCIBLE_BUILD knob, which is on by default. Language, time zone
+# and file modes are fixed here. The dates in the image are the pinned commit's,
+# but only the image step gets SOURCE_DATE_EPOCH: FreeBSD's newvers.sh reads it
+# with BSD date's options, which fail on Linux, and leaves the date out without.
+export LC_ALL=C TZ=UTC
+unset SOURCE_DATE_EPOCH
+umask 022
+
 # clang and lld come from one LLVM, version 21: the one FreeBSD 15.2 itself
 # ships. Older ones fail on GENERIC's modules (dtrace needs the "erets"
 # instruction, which LLVM 18 and before do not know). Named here and not taken
@@ -60,8 +69,25 @@ kern=("KERNCONF=$conf")
 [ "$conf" = GENERIC ] || kern+=("KERNCONFDIR=$REPO/kernel")
 
 cd "$SRC"
+# make.py's first run builds bmake and tests it inside the source tree, where a
+# kernel and a userland build started together break each other's tests. So
+# that part takes turns; once bmake is there this only prints its version.
+[ "$what" = image ] || flock "$EVN_WORK/.bmake.lock" \
+  python3 tools/build/make.py "${common[@]}" -V MAKE_VERSION
 case "$what" in
   kernel)
+    # Files left from an older config can end up in the new kernel's modules (the
+    # NFS trim left sources krpc.ko kept using), so that a reused directory gives
+    # another image than a clean one. A new config or source starts afresh.
+    kobj="$MAKEOBJDIRPREFIX$SRC/amd64.amd64/sys/$conf"
+    config="$REPO/kernel/$conf"
+    [ "$conf" != GENERIC ] || config="$SRC/sys/amd64/conf/GENERIC"
+    inputs="$(git rev-parse HEAD) $(sha256sum < "$config")"
+    if [ "$(cat "$kobj/.evn-inputs" 2> /dev/null)" != "$inputs" ]; then
+      rm -rf "$kobj"
+      mkdir -p "$kobj"
+      echo "$inputs" > "$kobj/.evn-inputs"
+    fi
     python3 tools/build/make.py "${common[@]}" kernel-toolchain
     python3 tools/build/make.py "${common[@]}" "${kern[@]}" buildkernel
     ;;
@@ -88,6 +114,8 @@ case "$what" in
     ;;
   image)
     # makefs and mkimg are among the host tools buildworld makes first.
+    SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+    export SOURCE_DATE_EPOCH
     "$REPO/build/image.sh" "$MAKEOBJDIRPREFIX$SRC/amd64.amd64/tmp/legacy/bin" \
       "${2:-$EVN_WORK/out/evernodeos.img}" "${@:3}"
     ;;
